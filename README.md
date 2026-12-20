@@ -55,7 +55,21 @@ Para importar registros de contingencia, añade `--outage-id turno-noche-01`.
 
 El ciclo de atención es `arrived -> waiting -> in_care -> discharged|hospitalized`. La asignación de box y el estado `pending_box` son operativos y no sustituyen el ciclo clínico: una persona continúa en la cola hasta que se registra `inicio_atencion`.
 
-La cola ordena por categoría efectiva ascendente, espera descendente, hora de triage más antigua y, finalmente, identificador estable. El escalamiento, el umbral de espera y la saturación siguen las reglas aprobadas del dominio. La saturación requiere cinco o más personas esperando en C3 y se alerta como máximo una vez cada 60 minutos. Los empates no usan edad, discapacidad, embarazo, lactancia, prioridad legal ni signos vitales.
+### Modelo de priorización
+
+Los objetivos de espera se cuentan desde el triage:
+
+| Categoría | Objetivo |
+|---|---:|
+| C1 | Inmediato (0 minutos) |
+| C2 | 10 minutos |
+| C3 | 60 minutos |
+| C4 | 120 minutos |
+| C5 | 240 minutos |
+
+La cola se ordena primero por categoría efectiva ascendente (C1 antes que C2, etc.) y, dentro de la misma categoría, por mayor tiempo de espera. Si aún hay empate, se usa la hora de triage más antigua y luego el identificador de paciente como desempate estable. Una persona de C3, C4 o C5 que supera estrictamente el doble de su objetivo sube una categoría una sola vez; C1 y C2 no escalan. El motivo del escalamiento queda registrado. Se marca espera excedida al superar estrictamente el objetivo correspondiente. No se introducen desempates por edad, discapacidad, embarazo, lactancia, prioridad legal ni signos vitales.
+
+La saturación se activa cuando hay al menos cinco personas esperando con categoría efectiva C3 y genera como máximo una alerta por cada intervalo de 60 minutos.
 
 Cada asignación usa timeout máximo de 3 segundos por intento, un intento inicial y hasta dos reintentos con la misma clave de idempotencia. Si falla, queda pendiente y la persona permanece en la cola. Al registrar `alta` o `hospitalizacion`, se solicita la liberación del box; un box liberado queda disponible para otra persona.
 
@@ -74,12 +88,21 @@ python -m pytest
 La suite cubre reglas unitarias, integración con SQLite y el simulador, criterios de aceptación y reconciliación de eventos de contingencia.
 Los conjuntos de datos sintéticos usados por las pruebas se mantienen en `tests/fixtures/`.
 
+### Casos límite verificados
+
+- **Cola y escalamiento:** `test_ca1_ca2_queue_order_and_reason` compara orden, categoría escalada y motivo con los resultados esperados; `test_all_events_through_noon_match_acceptance_and_saturation_alerts` procesa el lote completo y compara duplicados, rechazos, cola y alertas.
+- **Idempotencia y eventos inválidos:** `test_ca3_repeated_event_id_has_no_repeated_effects` comprueba que repetir un evento no altera la cola, auditoría ni alertas; `test_ca4_out_of_order_event_is_rejected_and_informed` comprueba el rechazo persistido de un alta prematura.
+- **Límites de alerta:** `test_saturation_alert_threshold_and_one_per_hour` comprueba que no se repite a los 59 minutos y sí puede repetirse al cumplirse 60 minutos.
+- **Orden y concurrencia:** `test_same_timestamp_arrival_precedes_triage_and_survives_sqlite_restart` entrega triage antes que llegada con igual hora y verifica el replay tras reiniciar SQLite; `test_concurrent_distinct_triages_accept_only_one_and_remain_replayable` verifica que solo un triage concurrente se acepta.
+- **Contingencia y conflictos:** `test_recovery_conflict_is_reported_without_aborting_valid_events_and_audits_times` verifica que un ID reutilizado con otro contenido se informa, sin impedir importar eventos válidos, y distingue hora de ocurrencia de recepción.
+- **Timeout, reintentos y boxes:** en `test_beds.py` se comprueban dos fallos seguidos de éxito, agotamiento de tres intentos, timeout y clave idempotente; también se comprueba persistencia, conflicto entre pacientes, liberación y reutilización del box tras alta u hospitalización.
+
 
 ## Decisiones técnicas y uso de IA
 
 ### Decisiones técnicas
 
-- **Monolito modular con arquitectura hexagonal/Clean Architecture:** separa reglas del dominio, casos de uso, contratos y adaptadores. Esto mantiene las reglas de urgencias independientes de FastAPI, SQLite y del sistema de camas.
+- **Monolito modular con arquitectura hexagonal/Clean Architecture:** separa reglas del dominio, casos de uso, puertos y adaptadores. El dominio (`domain/`) contiene entidades, transiciones y reglas de cola; aplicación (`application/`) coordina casos de uso detrás de puertos; infraestructura (`infrastructure/`) implementa persistencia SQLite y comunicación con el simulador; API (`api/`) adapta HTTP a los casos de uso. `main.py` compone las dependencias. Esto mantiene las reglas de urgencias independientes de FastAPI, SQLite y del sistema de camas.
 - **Python 3.11+ y FastAPI:** se eligieron para construir una API HTTP sencilla de ejecutar y documentar con OpenAPI/Swagger, sin añadir una interfaz gráfica.
 - **SQLite:** almacena eventos, auditoría, alertas, asignaciones y estado del simulador para conservarlos después de reiniciar los servicios.
 - **Idempotencia y recuperación:** `event_id` evita repetir los efectos de un evento; los registros de contingencia conservan la hora de ocurrencia para reconstruir y reconciliar el estado.
