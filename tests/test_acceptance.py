@@ -28,7 +28,7 @@ def test_ca1_ca2_queue_order_and_reason(service_factory):
     target_patients = {"PAC-101", "PAC-102", "PAC-103", "PAC-104"}
     fixture_events = [
         as_event(payload)
-        for payload in load_jsonl_fixture("sistema_camas_simulado.md")
+        for payload in load_jsonl_fixture("seed_events.jsonl")
         if payload["paciente_id"] in target_patients
         and datetime.fromisoformat(payload["fecha_hora"]) <= cutoff
     ]
@@ -127,7 +127,7 @@ def test_all_events_through_noon_match_acceptance_and_saturation_alerts(
     cutoff = datetime.fromisoformat(acceptance["corte"])
     payloads = [
         payload
-        for payload in load_jsonl_fixture("sistema_camas_simulado.md")
+        for payload in load_jsonl_fixture("seed_events.jsonl")
         if datetime.fromisoformat(payload["fecha_hora"]) <= cutoff
     ]
     events = [as_event(payload) for payload in payloads]

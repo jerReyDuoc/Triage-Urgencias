@@ -1,6 +1,6 @@
 # Servicio de cola de urgencias
 
-Servicio API para procesar eventos ficticios de urgencias, consultar la cola, registrar alertas y probar la asignación de boxes. Las reglas funcionales principales están en `Caso/caso.md`; no se añaden prioridades clínicas fuera de esa especificación.
+Servicio API para procesar eventos ficticios de urgencias, consultar la cola, registrar alertas y probar la asignación de boxes.
 
 ## Requisitos
 
@@ -46,7 +46,7 @@ El simulador expone `POST /asignar`, `DELETE /asignar/{paciente_id}` y `GET /est
 Con la API en ejecución, se puede importar un lote JSONL:
 
 ```powershell
-python scripts/import_events.py ruta\al\lote.jsonl
+python scripts/import_events.py tests\fixtures\seed_events.jsonl
 ```
 
 Para importar registros de contingencia, añade `--outage-id turno-noche-01`.
@@ -55,7 +55,7 @@ Para importar registros de contingencia, añade `--outage-id turno-noche-01`.
 
 El ciclo de atención es `arrived -> waiting -> in_care -> discharged|hospitalized`. La asignación de box y el estado `pending_box` son operativos y no sustituyen el ciclo clínico: una persona continúa en la cola hasta que se registra `inicio_atencion`.
 
-La cola ordena por categoría efectiva ascendente, espera descendente, hora de triage más antigua y, finalmente, identificador estable. El escalamiento, el umbral de espera y la saturación siguen `Caso/caso.md`. La saturación requiere cinco o más personas esperando en C3 y se alerta como máximo una vez cada 60 minutos. Los empates no usan edad, discapacidad, embarazo, lactancia, prioridad legal ni signos vitales.
+La cola ordena por categoría efectiva ascendente, espera descendente, hora de triage más antigua y, finalmente, identificador estable. El escalamiento, el umbral de espera y la saturación siguen las reglas aprobadas del dominio. La saturación requiere cinco o más personas esperando en C3 y se alerta como máximo una vez cada 60 minutos. Los empates no usan edad, discapacidad, embarazo, lactancia, prioridad legal ni signos vitales.
 
 Cada asignación usa timeout máximo de 3 segundos por intento, un intento inicial y hasta dos reintentos con la misma clave de idempotencia. Si falla, queda pendiente y la persona permanece en la cola. Al registrar `alta` o `hospitalizacion`, se solicita la liberación del box; un box liberado queda disponible para otra persona.
 
@@ -72,8 +72,30 @@ python -m pytest
 ```
 
 La suite cubre reglas unitarias, integración con SQLite y el simulador, criterios de aceptación y reconciliación de eventos de contingencia.
+Los conjuntos de datos sintéticos usados por las pruebas se mantienen en `tests/fixtures/`.
 
 
-## Uso de IA
+## Decisiones técnicas y uso de IA
 
-Se usó asistencia de IA para analizar requisitos, proponer la arquitectura y apoyar la implementación y las pruebas. Las reglas de dominio se contrastan con `Caso/caso.md`; no se delega a la IA la definición de prioridades clínicas ni umbrales no especificados.
+### Decisiones técnicas
+
+- **Monolito modular con arquitectura hexagonal/Clean Architecture:** separa reglas del dominio, casos de uso, contratos y adaptadores. Esto mantiene las reglas de urgencias independientes de FastAPI, SQLite y del sistema de camas.
+- **Python 3.11+ y FastAPI:** se eligieron para construir una API HTTP sencilla de ejecutar y documentar con OpenAPI/Swagger, sin añadir una interfaz gráfica.
+- **SQLite:** almacena eventos, auditoría, alertas, asignaciones y estado del simulador para conservarlos después de reiniciar los servicios.
+- **Idempotencia y recuperación:** `event_id` evita repetir los efectos de un evento; los registros de contingencia conservan la hora de ocurrencia para reconstruir y reconciliar el estado.
+- **Integración de camas acotada:** el conector usa un timeout máximo de 3 segundos por intento, hasta dos reintentos y la misma clave de idempotencia. Si no logra asignar un box, la persona queda pendiente y se alerta.
+- **Simulador independiente:** expone su propia API, tiene latencia y fallos reproducibles y permite liberar boxes al finalizar la atención para que puedan reutilizarse.
+- **Alcance deliberado:** no incluye frontend, autenticación ni conexión a un sistema real de camas, de acuerdo con los requisitos del proyecto.
+
+### Herramientas de IA y proceso
+
+Se utilizó **GitHub Copilot en VS Code mediante Copilot SDK**, además de agentes especializados coordinados en paralelo:
+
+- **Analista de requisitos:** extrajo reglas, invariantes y criterios de aceptación desde los requisitos aprobados del proyecto.
+- **Arquitecto de software:** revisó la estructura del proyecto y propuso los límites de módulos.
+- **Implementador de dominio:** apoyó las reglas de eventos, idempotencia y cola.
+- **Integraciones y resiliencia:** apoyó el conector y el simulador de camas.
+- **QA de aceptación:** preparó y ejecutó pruebas de criterios de aceptación y regresión.
+- **Revisor de código:** buscó errores de lógica, persistencia y resiliencia en los cambios.
+
+La IA apoyó el análisis, la propuesta arquitectónica, la implementación y las pruebas; sus resultados se integraron y verificaron en el proyecto. Las decisiones clínicas y los umbrales se basaron en los requisitos aprobados; no se inventaron ni delegaron al modelo. La validación final incluyó `python -m pytest` y `python -m compileall -q src tests`.

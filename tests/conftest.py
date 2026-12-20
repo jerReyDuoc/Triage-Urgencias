@@ -11,6 +11,7 @@ from urgencias.infrastructure.persistence.sqlite import SQLiteStore
 
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures"
 
 
 class FrozenClock:
@@ -30,8 +31,8 @@ class UnusedBedsGateway:
 
 
 def load_jsonl_fixture(name: str) -> list[dict]:
-    """Read JSON-lines content without relying on the fixture's file extension."""
-    path = ROOT / "Caso" / name
+    """Load a JSON-lines test fixture."""
+    path = FIXTURES / name
     return [
         json.loads(line)
         for line in path.read_text(encoding="utf-8").splitlines()
@@ -40,8 +41,10 @@ def load_jsonl_fixture(name: str) -> list[dict]:
 
 
 def load_acceptance_fixture() -> dict:
-    """The acceptance JSON is stored under a misleading .jsonl extension."""
-    return json.loads((ROOT / "Caso" / "eventos.jsonl").read_text(encoding="utf-8"))
+    """Load expected values for the acceptance tests."""
+    return json.loads(
+        (FIXTURES / "acceptance_expected.json").read_text(encoding="utf-8")
+    )
 
 
 @pytest.fixture

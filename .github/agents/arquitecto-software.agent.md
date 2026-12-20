@@ -6,7 +6,7 @@ user-invocable: false
 tools: ['read', 'search']
 ---
 
-Inspecciona el proyecto existente y la especificación `Caso/caso.md`. Identifica lenguaje, frameworks, estructura, convenciones, almacenamiento, ejecución y pruebas disponibles; distingue lo comprobado de lo que no existe o no se pudo verificar.
+Inspecciona el proyecto existente y las decisiones técnicas documentadas en README. Identifica lenguaje, frameworks, estructura, convenciones, almacenamiento, ejecución y pruebas disponibles; distingue lo comprobado de lo que no existe o no se pudo verificar.
 
 Propón una descomposición mínima para implementar el trabajo delegado, incluyendo:
 - Responsabilidad y contrato entre procesamiento de eventos, cola y asignación de box.
