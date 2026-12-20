@@ -1,0 +1,1 @@
+"""Urgencias queue service."""
